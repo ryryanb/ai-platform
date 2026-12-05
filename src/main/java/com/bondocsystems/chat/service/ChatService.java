@@ -8,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
@@ -32,6 +33,13 @@ public class ChatService {
     private final MessageRepository messageRepository;
     private final PromptEngineeringService promptEngineeringService;
     private final FinancialContextClient financialContextClient;
+
+    /**
+     * Switches optional AI-007 response-level checks. Never disables customer
+     * authorization or authenticated financial context retrieval.
+     */
+    @Value("${fintech.ai.strict-grounding-enabled:true}")
+    private boolean strictGroundingEnabled = true;
 
     public ChatService(
             ChatClient chatClient,
@@ -71,8 +79,22 @@ public class ChatService {
 
         List<Message> history = messageRepository.findByConversationIdOrderByCreatedAt(conversationId);
         String financialContext = financialContextClient.getContext(bearerToken);
-        Prompt prompt = promptEngineeringService.buildConversationPrompt(history, financialContext);
-        String aiResponse = chatClient.prompt(prompt).call().content();
+        String deterministic = strictGroundingEnabled
+                ? FinancialQuestionAnswerService.answer(message, financialContext) : null;
+        String missingData = strictGroundingEnabled && deterministic == null
+                ? FinancialEvidenceService.missingDataAnswer(message, financialContext) : null;
+        String aiResponse;
+        if (deterministic != null) {
+            aiResponse = deterministic;
+        } else if (missingData != null) {
+            aiResponse = missingData;
+        } else {
+            Prompt prompt = promptEngineeringService.buildConversationPrompt(history, financialContext);
+            aiResponse = chatClient.prompt(prompt).call().content();
+            if (strictGroundingEnabled && FinancialEvidenceService.isFinancialQuestion(message)) {
+                aiResponse = FinancialEvidenceService.verifiedAnswer(aiResponse, financialContext);
+            }
+        }
 
         Message assistantMessage = createMessage(conversation, MessageRole.ASSISTANT, aiResponse);
         return messageRepository.save(assistantMessage);
@@ -117,9 +139,34 @@ public class ChatService {
 
         List<Message> history = messageRepository.findByConversationIdOrderByCreatedAt(conversationId);
         String financialContext = financialContextClient.getContext(bearerToken);
+        String deterministic = strictGroundingEnabled
+                ? FinancialQuestionAnswerService.answer(message, financialContext) : null;
+        String missingData = strictGroundingEnabled && deterministic == null
+                ? FinancialEvidenceService.missingDataAnswer(message, financialContext) : null;
+        String immediateAnswer = deterministic != null ? deterministic : missingData;
+        if (immediateAnswer != null) {
+            return Flux.defer(() -> {
+                saveAssistantMessage(conversation, immediateAnswer);
+                return Flux.just(immediateAnswer);
+            });
+        }
         Prompt prompt = promptEngineeringService.buildConversationPrompt(history, financialContext);
-        StringBuilder responseBuilder = new StringBuilder();
 
+        // Financial responses are validated before release: streaming unvalidated
+        // tokens would leak an unsupported amount before it could be checked.
+        if (strictGroundingEnabled && FinancialEvidenceService.isFinancialQuestion(message)) {
+            return chatClient.prompt(prompt).stream().content()
+                    .collectList()
+                    .flatMapMany(chunks -> {
+                        String raw = String.join("", chunks);
+                        String verified = FinancialEvidenceService.verifiedAnswer(raw, financialContext);
+                        saveAssistantMessage(conversation, verified);
+                        return Flux.just(verified);
+                    })
+                    .doOnError(error -> log.error("AI response generation failed for conversation {}", conversationId, error));
+        }
+
+        StringBuilder responseBuilder = new StringBuilder();
         return chatClient.prompt(prompt).stream().content()
                 .doOnNext(responseBuilder::append)
                 .doOnComplete(() -> saveAssistantMessage(conversation, responseBuilder.toString()))

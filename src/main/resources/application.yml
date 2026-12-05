@@ -27,3 +27,8 @@ management:
     web:
       exposure:
         include: health
+
+# Optional AI-007 response safeguards. Authentication and context retrieval remain mandatory.
+fintech:
+  ai:
+    strict-grounding-enabled: ${AI_STRICT_GROUNDING_ENABLED:true}

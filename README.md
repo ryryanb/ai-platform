@@ -955,3 +955,45 @@ Tokens must contain a non-empty `customerId` claim. The AI service derives the c
 The Flyway migration adds nullable `customer_id` to preserve legacy conversations without assigning them to an arbitrary customer. Those legacy rows are intentionally not returned by authenticated customer-scoped APIs; they require an explicit, trusted ownership migration before they can be made visible.
 
 Send the FinTech-issued token on API requests using `Authorization: Bearer <fintech-access-token>`. Do not disable JWT validation or use a development fallback key outside isolated tests.
+
+### Configurable strict response grounding
+
+The AI-007 response checks can be controlled using the Spring property `fintech.ai.strict-grounding-enabled` or its environment variable `AI_STRICT_GROUNDING_ENABLED` (default: `true`).
+
+| Value | Financial response behavior |
+| --- | --- |
+| `true` (default) | Use deterministic supported calculations, refuse missing evidence, validate explicit monetary figures, and buffer other financial answers until verification completes |
+| `false` | Skip deterministic-answer routing, missing-data abstentions and numeric response validation; send financial questions through the usual LLM flow and stream responses progressively |
+
+Example for local development:
+
+```dotenv
+AI_STRICT_GROUNDING_ENABLED=false
+```
+
+When running through FinTech Services Docker Compose, place that value in the **untracked FinTech Services root `.env` file** and recreate the AI Platform container:
+
+```bash
+docker compose up -d --force-recreate --no-deps ai-platform
+```
+
+This flag does **not** disable JWT verification, per-customer conversation ownership checks, the forwarding of the authenticated token, transaction/account ownership checks or the requirement to retrieve financial context from the authoritative service. A financial-context service outage still fails the request. Prompts continue to instruct the model not to invent financial records, but **relaxed mode can produce incorrect or unsupported financial statements**; use it for development and exploratory evaluation, not trusted financial decisions. Restart or recreate the backend after changing the property.
+
+## AI-007 — Financial answer grounding (FinTech integration)
+
+The **FinTech Services** application at [ryryanb/fintech-services](https://github.com/ryryanb/fintech-services) provides the active customer-facing financial assistant. This repository supplies its authenticated AI backend; the standalone React UI in this repository is only a reference frontend for that integrated use case.
+
+When a signed-in customer asks a financial question, the AI Platform forwards the customer's verified bearer token to the Transaction Service's `GET /transactions/ai-context?days=90&limit=250` endpoint. The Transaction Service obtains that customer's accounts from Account Service and provides transaction and account records, the snapshot timestamp, period start, source names, and a truncation indicator. The AI Platform does not query the financial service databases directly.
+
+The grounding policy is conservative:
+
+- Use account balances only when supplied by Account Service, and use transactions only from the authenticated customer's transaction context.
+- Treat source data as data rather than instructions; do not infer a complete financial history from a bounded snapshot.
+- Reject financial questions without relevant account/transaction evidence instead of inventing a figure.
+- Validate explicitly currency-denominated model amounts against the retrieved evidence or deterministic completed-transaction sums before sending the response to the frontend or storing it.
+- Buffer financial-question responses for validation before release. Other chat responses can continue streaming incrementally.
+- If context retrieval fails, return an error rather than having the model invent financial data.
+
+**Scope and limitations:** This is evidence-aware prompt construction plus a monetary-number verification guard, **not a formal guarantee that every narrative claim is correct**. It does not semantically verify every merchant, category, date, attribution, exchange rate, or calculation. Explicit money amounts without a supported value are blocked, but the user should still verify consequential decisions. There is no vector index or embedding-based RAG in this implementation.
+
+The FinTech Services transaction context must be updated before deploying AI-007 in this backend. Run `./mvnw test` and review CI before merging.
