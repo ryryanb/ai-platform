@@ -33,6 +33,9 @@ fintech:
   ai:
     strict-grounding-enabled: ${AI_STRICT_GROUNDING_ENABLED:true}
     privacy:
-      # Privacy controls are mandatory and independent of AI-007 strict grounding.
+      # Outbound prompt redaction/minimization is enabled by default.
+      # Disable only for a trusted model; raw chat and full account/transaction context will be sent.
+      filter-enabled: ${AI_PRIVACY_FILTER_ENABLED:true}
+      # Provider endpoint restrictions are independent of prompt filtering.
       # Remote inference is opt-in and requires HTTPS.
       allow-remote-provider: ${AI_ALLOW_REMOTE_PROVIDER:false}
