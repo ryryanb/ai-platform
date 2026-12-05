@@ -71,9 +71,13 @@ public class ChatService {
 
         List<Message> history = messageRepository.findByConversationIdOrderByCreatedAt(conversationId);
         String financialContext = financialContextClient.getContext(bearerToken);
-        String missingData = FinancialEvidenceService.missingDataAnswer(message, financialContext);
+        String deterministic = FinancialQuestionAnswerService.answer(message, financialContext);
+        String missingData = deterministic == null
+                ? FinancialEvidenceService.missingDataAnswer(message, financialContext) : null;
         String aiResponse;
-        if (missingData != null) {
+        if (deterministic != null) {
+            aiResponse = deterministic;
+        } else if (missingData != null) {
             aiResponse = missingData;
         } else {
             Prompt prompt = promptEngineeringService.buildConversationPrompt(history, financialContext);
@@ -126,11 +130,14 @@ public class ChatService {
 
         List<Message> history = messageRepository.findByConversationIdOrderByCreatedAt(conversationId);
         String financialContext = financialContextClient.getContext(bearerToken);
-        String missingData = FinancialEvidenceService.missingDataAnswer(message, financialContext);
-        if (missingData != null) {
+        String deterministic = FinancialQuestionAnswerService.answer(message, financialContext);
+        String missingData = deterministic == null
+                ? FinancialEvidenceService.missingDataAnswer(message, financialContext) : null;
+        String immediateAnswer = deterministic != null ? deterministic : missingData;
+        if (immediateAnswer != null) {
             return Flux.defer(() -> {
-                saveAssistantMessage(conversation, missingData);
-                return Flux.just(missingData);
+                saveAssistantMessage(conversation, immediateAnswer);
+                return Flux.just(immediateAnswer);
             });
         }
         Prompt prompt = promptEngineeringService.buildConversationPrompt(history, financialContext);
