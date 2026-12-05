@@ -71,8 +71,17 @@ public class ChatService {
 
         List<Message> history = messageRepository.findByConversationIdOrderByCreatedAt(conversationId);
         String financialContext = financialContextClient.getContext(bearerToken);
-        Prompt prompt = promptEngineeringService.buildConversationPrompt(history, financialContext);
-        String aiResponse = chatClient.prompt(prompt).call().content();
+        String missingData = FinancialEvidenceService.missingDataAnswer(message, financialContext);
+        String aiResponse;
+        if (missingData != null) {
+            aiResponse = missingData;
+        } else {
+            Prompt prompt = promptEngineeringService.buildConversationPrompt(history, financialContext);
+            aiResponse = chatClient.prompt(prompt).call().content();
+            if (FinancialEvidenceService.isFinancialQuestion(message)) {
+                aiResponse = FinancialEvidenceService.verifiedAnswer(aiResponse, financialContext);
+            }
+        }
 
         Message assistantMessage = createMessage(conversation, MessageRole.ASSISTANT, aiResponse);
         return messageRepository.save(assistantMessage);
@@ -117,9 +126,30 @@ public class ChatService {
 
         List<Message> history = messageRepository.findByConversationIdOrderByCreatedAt(conversationId);
         String financialContext = financialContextClient.getContext(bearerToken);
+        String missingData = FinancialEvidenceService.missingDataAnswer(message, financialContext);
+        if (missingData != null) {
+            return Flux.defer(() -> {
+                saveAssistantMessage(conversation, missingData);
+                return Flux.just(missingData);
+            });
+        }
         Prompt prompt = promptEngineeringService.buildConversationPrompt(history, financialContext);
-        StringBuilder responseBuilder = new StringBuilder();
 
+        // Financial responses are validated before release: streaming unvalidated
+        // tokens would leak an unsupported amount before it could be checked.
+        if (FinancialEvidenceService.isFinancialQuestion(message)) {
+            return chatClient.prompt(prompt).stream().content()
+                    .collectList()
+                    .flatMapMany(chunks -> {
+                        String raw = String.join("", chunks);
+                        String verified = FinancialEvidenceService.verifiedAnswer(raw, financialContext);
+                        saveAssistantMessage(conversation, verified);
+                        return Flux.just(verified);
+                    })
+                    .doOnError(error -> log.error("AI response generation failed for conversation {}", conversationId, error));
+        }
+
+        StringBuilder responseBuilder = new StringBuilder();
         return chatClient.prompt(prompt).stream().content()
                 .doOnNext(responseBuilder::append)
                 .doOnComplete(() -> saveAssistantMessage(conversation, responseBuilder.toString()))
