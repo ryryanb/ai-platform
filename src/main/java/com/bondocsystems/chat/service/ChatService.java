@@ -139,8 +139,9 @@ public class ChatService {
 
         List<Message> history = messageRepository.findByConversationIdOrderByCreatedAt(conversationId);
         String financialContext = financialContextClient.getContext(bearerToken);
-        String deterministic = FinancialQuestionAnswerService.answer(message, financialContext);
-        String missingData = deterministic == null
+        String deterministic = strictGroundingEnabled
+                ? FinancialQuestionAnswerService.answer(message, financialContext) : null;
+        String missingData = strictGroundingEnabled && deterministic == null
                 ? FinancialEvidenceService.missingDataAnswer(message, financialContext) : null;
         String immediateAnswer = deterministic != null ? deterministic : missingData;
         if (immediateAnswer != null) {
