@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import tools.jackson.databind.JsonNode;
@@ -35,6 +36,10 @@ final class AiPromptPrivacyFilter {
     private static final Pattern JSON_SECRET = Pattern.compile(
             "(?i)(\"(?:password|passcode|pin|apiKey|accessToken|accountNumber|cardNumber|cvv|cvc|secret)\"\\s*:\\s*\")[^\"]*\"");
     private static final int MAX_HISTORY_MESSAGE = 4000;
+    private static final Set<String> STANDARD_CATEGORIES = Set.of(
+            "GROCERIES", "DINING", "TRANSPORTATION", "SHOPPING", "UTILITIES",
+            "ENTERTAINMENT", "HEALTHCARE", "TRAVEL", "HOUSING", "SALARY",
+            "TRANSFER", "FEES", "OTHER");
 
     private AiPromptPrivacyFilter() {}
 
@@ -90,7 +95,7 @@ final class AiPromptPrivacyFilter {
                     Map<String, Object> minimal = new LinkedHashMap<>();
                     copyCurrency(transaction, minimal);
                     copyDecimal(transaction, minimal, "amount");
-                    copyText(transaction, minimal, "category");
+                    copyCategory(transaction, minimal);
                     copyText(transaction, minimal, "direction");
                     copyText(transaction, minimal, "status");
                     // Coarsen timestamp to day and never disclose exact purchase time.
@@ -115,6 +120,13 @@ final class AiPromptPrivacyFilter {
             // User-controlled strings can hide PII even in category/status fields.
             to.put(key, redactText(value.asText()));
         }
+    }
+
+    private static void copyCategory(JsonNode transaction, Map<String, Object> to) {
+        String value = transaction.path("category").asText("").trim()
+                .toUpperCase(java.util.Locale.ROOT);
+        // Custom category labels may contain people, locations or other private text.
+        to.put("category", STANDARD_CATEGORIES.contains(value) ? value : "OTHER");
     }
 
     private static void copyCurrency(JsonNode from, Map<String, Object> to) {
