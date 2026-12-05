@@ -28,6 +28,8 @@ final class FinancialQuestionAnswerService {
     /** Returns null for queries outside the supported deterministic intent. */
     static String answer(String question, String context) {
         if (question == null || context == null) return null;
+        String merchantRanking = MerchantSpendingAnswerService.answer(question, context);
+        if (merchantRanking != null) return merchantRanking;
         Matcher intent = GROCERY_SPENDING.matcher(question);
         if (!intent.find()) return null;
 
