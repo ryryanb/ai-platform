@@ -1,3 +1,11 @@
+### AI-009 — No modification of authoritative financial records
+
+AI Platform's financial integration is **read-only**. The `FinancialContextClient` can only use `GET /transactions/ai-context`, with the authenticated customer's JWT forwarded for record-ownership checks. An outbound client interceptor rejects attempts to use POST, PUT, PATCH, DELETE or any other route. The model is never granted arbitrary HTTP, database, shell or financial-write tools.
+
+In the FinTech Services Docker Compose deployment, `ai-platform` is isolated from the financial application network and receives financial data only through the `ai-financial-read-gateway` (NGINX) which independently enforces the exact GET endpoint and denies everything else. Authoritative account, transaction and payment stores are not accessible on the AI container's network. The AI database remains writable **only for chat conversations**; it is not a system of record for customer financial transactions.
+
+This boundary applies irrespective of the `AI_STRICT_GROUNDING_ENABLED` or `AI_PRIVACY_FILTER_ENABLED` settings. For independent deployments, operators must impose equivalent external network and permission limits. The client interceptor is defense in depth, not a substitute for network isolation: any process with access to the host/Docker daemon or separately provisioned financial database credentials would require separate controls.
+
 ### Strict-mode spending scope calculations (AI-007)
 
 When `AI_STRICT_GROUNDING_ENABLED=true`, quantitative spending-total requests are answered **within AI Platform using the original authenticated Transaction Service records**, without asking the model to calculate totals. Supported scopes include:
