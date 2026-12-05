@@ -75,6 +75,39 @@ class PromptEngineeringServiceTest {
                 .isEqualTo("What is Spring Boot?");
     }
 
+
+    @Test
+    void privacyFilterDefaultsToEnabledForFinancialContextAndMessages() {
+        Message message = new Message();
+        message.setRole(MessageRole.USER);
+        message.setContent("Email me at user@example.com");
+        Prompt prompt = service.buildConversationPrompt(
+                List.of(message),
+                "{\"accounts\":[{\"id\":\"private-id\",\"name\":\"Personal Savings\",\"currency\":\"PHP\",\"balance\":3500}]}");
+        assertThat(prompt.getInstructions().get(0).getText())
+                .contains("\"balance\":3500").doesNotContain("private-id", "Personal Savings");
+        assertThat(prompt.getInstructions().get(1).getText())
+                .contains("[REDACTED]").doesNotContain("user@example.com");
+    }
+
+    @Test
+    void disablingPrivacyFilterPassesThroughOriginalContextAndMessages() {
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "privacyFilterEnabled", false);
+        Message message = new Message();
+        message.setRole(MessageRole.USER);
+        message.setContent("Email me at user@example.com");
+        Message assistant = new Message();
+        assistant.setRole(MessageRole.ASSISTANT);
+        assistant.setContent("Your account is 11111111-2222-3333-4444-555555555555.");
+        String context = "{\"accounts\":[{\"id\":\"private-id\",\"name\":\"Personal Savings\",\"balance\":3500}]}";
+        Prompt prompt = service.buildConversationPrompt(List.of(message, assistant), context);
+        assertThat(prompt.getInstructions().get(0).getText()).contains(context);
+        assertThat(prompt.getInstructions().get(1).getText()).isEqualTo(message.getContent());
+        assertThat(prompt.getInstructions().get(2).getText()).isEqualTo(assistant.getContent());
+        assertThat(service.buildPrompt("my email is user@example.com")
+                .getInstructions().get(1).getText()).contains("user@example.com");
+    }
+
     private Message createMessage(
             Conversation conversation,
             MessageRole role,
