@@ -57,6 +57,10 @@ final class ScopedSpendingAnswerService {
                 ".*\\b(merchant|merchants|store|stores|retailer|retailers)\\b.*")) return null;
 
         String q = question.toLowerCase(Locale.ROOT);
+        // Rankings, breakdowns and averages require different deterministic algorithms.
+        if (contains(q, "biggest", "highest", "most", "breakdown", "average",
+                "top", "largest", "by\\s+category", "per\\s+category")
+                || (contains(q, "on") && !CATEGORY_HINT.matcher(q).find())) return UNSUPPORTED;
         boolean food = contains(q, "food");
         boolean groceries = food || contains(q, "grocer(?:y|ies)", "supermarket");
         boolean dining = food || contains(q, "dining", "restaurants?");
@@ -144,7 +148,8 @@ final class ScopedSpendingAnswerService {
             OffsetDateTime date;
             try { date = OffsetDateTime.parse(tx.path("transactionDate").asText()); }
             catch (DateTimeParseException exception) { return INCOMPLETE; }
-            if (date.isBefore(start) || !date.isBefore(end) && !date.isEqual(asOf)) continue;
+            if (date.isBefore(start) || date.isAfter(end)
+                    || (range.equals("last month") && date.isEqual(end))) continue;
             JsonNode amount = tx.path("amount");
             String currency = tx.path("currency").asText("").toUpperCase(Locale.ROOT).trim();
             if (!amount.isNumber() || amount.decimalValue().signum() < 0
