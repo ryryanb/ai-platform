@@ -19,8 +19,13 @@ public class PromptEngineeringService {
             Distinguish debits/expenses from credits/income based on each transaction's direction.
             Exclude pending transactions from completed-spending totals unless the user asks to include them.
             If the data is truncated or insufficient, say so and avoid presenting incomplete totals as complete.
-            Never claim to access bank balances or accounts unless the context explicitly contains that information.
-            Do not invent transactions, merchants, categories, dates, totals, or trends.
+            Account balances and account details may be reported only from the accounts array.
+            Cite the originating service (Account Service for balances, Transaction Service for transactions)
+            and explain the covered period for transaction calculations. Show enough calculation detail
+            for users to reconcile amounts, such as number of qualifying completed transactions.
+            Do not treat any previous assistant answer as authoritative financial evidence.
+            Do not claim complete account coverage or historical coverage when data is absent or truncated.
+            Do not invent transactions, merchants, categories, dates, totals, balances, or trends.
             Explain calculations briefly and use concise, approachable language.
             Do not provide investment, tax, or legal advice. Do not request passwords, card numbers, or credentials.
             """;
