@@ -17,23 +17,23 @@ final class AiPromptPrivacyFilter {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String REDACTED = "[REDACTED]";
     private static final Pattern JWT = Pattern.compile(
-            "(?i)\bBearer\s+[a-z0-9._~+/-]+={0,2}");
+            "(?i)\\bBearer\\s+[a-z0-9._~+/-]+={0,2}");
     private static final Pattern JWT_COMPACT = Pattern.compile(
-            "\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b");
+            "\\beyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\b");
     private static final Pattern EMAIL = Pattern.compile(
-            "(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b");
+            "(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b");
     private static final Pattern UUID = Pattern.compile(
-            "(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b");
+            "(?i)\\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\b");
     private static final Pattern IBAN = Pattern.compile(
-            "(?i)\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30}\b");
+            "(?i)\\b[A-Z]{2}\\d{2}(?:[ ]?[A-Z0-9]){11,30}\\b");
     private static final Pattern LABELED_SECRET = Pattern.compile(
-            "(?i)\b(password|passcode|pin|api[_ -]?key|secret|access[_ -]?token|account[_ -]?(?:number|no)|card[_ -]?(?:number|no)|cvv|cvc)\s*[:=]\s*[^,\s;]+");
+            "(?i)\\b(password|passcode|pin|api[_ -]?key|secret|access[_ -]?token|account[_ -]?(?:number|no)|card[_ -]?(?:number|no)|cvv|cvc)\\s*[:=]\\s*[^,\\s;]+");
     private static final Pattern LONG_NUMBER = Pattern.compile(
-            "(?<![A-Za-z0-9])(?:\d[ -]?){11,18}\d(?![A-Za-z0-9])");
+            "(?<![A-Za-z0-9])(?:\\d[ -]?){11,18}\\d(?![A-Za-z0-9])");
     private static final Pattern PHONE = Pattern.compile(
-            "(?<![A-Za-z0-9])(?:\+?63|0)9\d{9}(?!\d)");
+            "(?<![A-Za-z0-9])(?:\+?63|0)9\\d{9}(?!\\d)");
     private static final Pattern JSON_SECRET = Pattern.compile(
-            "(?i)(\"(?:password|passcode|pin|apiKey|accessToken|accountNumber|cardNumber|cvv|cvc|secret)\"\s*:\s*\")[^\"]*\"");
+            "(?i)(\"(?:password|passcode|pin|apiKey|accessToken|accountNumber|cardNumber|cvv|cvc|secret)\"\\s*:\\s*\")[^\"]*\"");
     private static final int MAX_HISTORY_MESSAGE = 4000;
 
     private AiPromptPrivacyFilter() {}
