@@ -62,4 +62,20 @@ class FinancialEvidenceServiceTest {
         assertThat(FinancialEvidenceService.verifiedAnswer("USD 1,500.00", CONTEXT))
                 .contains("couldn't verify");
     }
+
+    @Test
+    void declinesSpendingQuestionsWhenOnlyAccountsExist() {
+        assertThat(FinancialEvidenceService.missingDataAnswer(
+                "How much did I spend on groceries?",
+                "{\"accounts\":[{\"currency\":\"PHP\",\"balance\":100}],\"transactions\":[]}"))
+                .contains("no transactions");
+    }
+
+    @Test
+    void declinesBalanceQuestionsWhenOnlyTransactionsExist() {
+        assertThat(FinancialEvidenceService.missingDataAnswer(
+                "What is my balance?",
+                "{\"accounts\":[],\"transactions\":[{\"currency\":\"PHP\",\"amount\":100}]}"))
+                .contains("don't have account records");
+    }
 }
