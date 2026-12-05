@@ -1,3 +1,23 @@
+## AI-010 — Privacy of data sent to AI inference
+
+The FinTech Services frontend stays the active interface. AI Platform fetches the authenticated customer's financial data internally, but applies a **mandatory outbound privacy boundary** before building a Spring AI model prompt.
+
+**What reaches Ollama:** supported financial fields needed for analysis, such as currency, amounts, categories, transaction direction/status, day-level transaction dates, aggregate coverage metadata and available account balances.
+
+**What does not reach Ollama from the financial context:** customer/account/transaction identifiers, account or institution names, merchant names, free-text transaction descriptions, provider IDs, and unknown fields introduced later. Chat history and direct chat prompts are also sanitized to remove common credentials, bearer tokens/JWTs, emails, UUIDs, phone numbers and long digit sequences before submission to the model. The filter limits individual conversation messages sent to the model to 4,000 characters. The original transaction data remains available inside authorized backend services for the deterministic calculations and AI-007 evidence checks; **AI-010 does not change the Transaction Service source-of-truth APIs or conversation storage**.
+
+**Provider boundary:** the Ollama endpoint is restricted to `localhost`, `127.0.0.1`, `::1`, and `host.docker.internal` by default. Off-device Ollama endpoints are rejected at startup. If remote inference is explicitly needed, configure `AI_ALLOW_REMOTE_PROVIDER=true` **and** an `https://` Ollama URL with a valid TLS configuration. Enabling the flag does not guarantee a provider's privacy or data-retention policies; use only vetted endpoints and check the provider's agreements and logging policies.
+
+```dotenv
+# Default: local-only inference
+AI_ALLOW_REMOTE_PROVIDER=false
+OLLAMA_BASE_URL=http://host.docker.internal:11434
+```
+
+This is **independent** of `AI_STRICT_GROUNDING_ENABLED` from AI-007: disabling strict grounding never disables privacy filtering or the provider policy. No raw JWT is put into the model prompt. The JWT is still forwarded between trusted application services for authenticated data retrieval.
+
+**Security limitations:** pattern-based redaction cannot identify every possible sensitive phrase or person-specific detail a user types into chat; some account balances and transaction amounts still reach the model because they are essential to answering financial questions. Merchant names are intentionally omitted from model prompts, though deterministic merchant rankings remain available from authorized internal transaction data. For production use, test realistic redaction cases, review provider security, verify transport security between microservices, and evaluate additional at-rest data protections and retention controls.
+
 # AI Platform
 
 <p align="center">
