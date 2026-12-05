@@ -6,10 +6,29 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
 public class PromptEngineeringService {
+    /**
+     * AI-010 outbound prompt privacy filter. This is independent of
+     * the AI-007 response-grounding switch and the provider endpoint policy.
+     */
+    @Value("${fintech.ai.privacy.filter-enabled:true}")
+    private boolean privacyFilterEnabled = true;
+
+    private String outboundMessage(String message) {
+        return privacyFilterEnabled
+                ? AiPromptPrivacyFilter.redactConversationMessage(message)
+                : message;
+    }
+
+    private String outboundContext(String financialContext) {
+        return privacyFilterEnabled
+                ? outboundContext(financialContext)
+                : financialContext;
+    }
     private static final String SYSTEM_INSTRUCTION = """
             You are the financial activity assistant inside a personal finance application.
             Answer questions about the user's financial activity using the supplied financial context.
@@ -31,7 +50,7 @@ public class PromptEngineeringService {
             """;
 
     public Prompt buildPrompt(String userMessage) {
-        return buildPrompt(List.of(new UserMessage(AiPromptPrivacyFilter.redactConversationMessage(userMessage))), "{}");
+        return buildPrompt(List.of(new UserMessage(outboundMessage(userMessage))), "{}");
     }
 
     public Prompt buildConversationPrompt(List<com.bondocsystems.chat.model.Message> history) {
@@ -54,7 +73,7 @@ public class PromptEngineeringService {
 
     private Message toAiMessage(com.bondocsystems.chat.model.Message message) {
         return switch (message.getRole()) {
-            case USER -> new UserMessage(AiPromptPrivacyFilter.redactConversationMessage(message.getContent()));
+            case USER -> new UserMessage(outboundMessage(message.getContent()));
             case ASSISTANT -> new AssistantMessage(AiPromptPrivacyFilter.redactConversationMessage(message.getContent()));
         };
     }
