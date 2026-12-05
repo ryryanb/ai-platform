@@ -11,7 +11,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Mandatory outbound-model privacy boundary. Does not modify the authoritative
+ * Optional, default-enabled outbound-model privacy boundary. Does not modify the authoritative
  * financial snapshot used for local deterministic calculations and verification.
  */
 final class AiPromptPrivacyFilter {
