@@ -79,8 +79,12 @@ public class ChatService {
 
         List<Message> history = messageRepository.findByConversationIdOrderByCreatedAt(conversationId);
         String financialContext = financialContextClient.getContext(bearerToken);
-        String deterministic = strictGroundingEnabled
-                ? FinancialQuestionAnswerService.answer(message, financialContext) : null;
+        // Merchant rankings are computed locally from authorized transaction data:
+        // AI-010 may remove merchant names from the LLM context, so do not
+        // depend on optional AI-007 response strictness for this operation.
+        String merchantRanking = MerchantSpendingAnswerService.answer(message, financialContext);
+        String deterministic = merchantRanking != null ? merchantRanking
+                : strictGroundingEnabled ? FinancialQuestionAnswerService.answer(message, financialContext) : null;
         String missingData = strictGroundingEnabled && deterministic == null
                 ? FinancialEvidenceService.missingDataAnswer(message, financialContext) : null;
         String aiResponse;
@@ -139,8 +143,12 @@ public class ChatService {
 
         List<Message> history = messageRepository.findByConversationIdOrderByCreatedAt(conversationId);
         String financialContext = financialContextClient.getContext(bearerToken);
-        String deterministic = strictGroundingEnabled
-                ? FinancialQuestionAnswerService.answer(message, financialContext) : null;
+        // Merchant rankings are computed locally from authorized transaction data:
+        // AI-010 may remove merchant names from the LLM context, so do not
+        // depend on optional AI-007 response strictness for this operation.
+        String merchantRanking = MerchantSpendingAnswerService.answer(message, financialContext);
+        String deterministic = merchantRanking != null ? merchantRanking
+                : strictGroundingEnabled ? FinancialQuestionAnswerService.answer(message, financialContext) : null;
         String missingData = strictGroundingEnabled && deterministic == null
                 ? FinancialEvidenceService.missingDataAnswer(message, financialContext) : null;
         String immediateAnswer = deterministic != null ? deterministic : missingData;
