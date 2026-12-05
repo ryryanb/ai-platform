@@ -1,10 +1,8 @@
 package com.bondocsystems.chat.service;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -25,8 +23,8 @@ final class FinancialEvidenceService {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern FINANCIAL_QUESTION = Pattern.compile(
             "(?i)\\b(spend|spent|spending|expense|income|transaction|balance|account|"
-            + "deposit|withdraw|payment|merchant|grocer|budget|saving|salary|cash|"
-            + "afford|purchase|financial|money|debit|credit|peso|dollar|php|usd)\\b");
+            + "deposit|withdraw|payment|merchant|grocer(?:y|ies)?|budget|saving|salary|cash|"
+            + "afford|purchase|financial|money|debit|credit|amount|total|bill|bills|funds|transfer|peso|dollar|php|usd)\\b");
     private static final Pattern MONEY = Pattern.compile(
             "(?i)(₱|\\$|\\bPHP\\s*|\\bUSD\\s*|\\bEUR\\s*|\\bGBP\\s*|\\bSGD\\s*|\\bAUD\\s*|\\bCAD\\s*)"
             + "([+-]?[0-9][0-9,]*(?:\\.[0-9]{1,4})?)"
@@ -52,7 +50,18 @@ final class FinancialEvidenceService {
         JsonNode accounts = root.path("accounts");
         JsonNode transactions = root.path("transactions");
         if (!accounts.isArray() || !transactions.isArray()) return NO_DATA;
-        return accounts.isEmpty() && transactions.isEmpty() ? NO_DATA : null;
+        if (accounts.isEmpty() && transactions.isEmpty()) return NO_DATA;
+        String request = question.toLowerCase(Locale.ROOT);
+        boolean balanceQuestion = request.matches(".*\\\\b(balance|balances|available funds)\\\\b.*");
+        boolean transactionQuestion = request.matches(
+                ".*\\\\b(spend|spent|spending|expense|expenses|transaction|transactions|merchant|groceries|income|salary|deposit|purchase)\\\\b.*");
+        if (balanceQuestion && accounts.isEmpty()) {
+            return "I don't have account records to verify your balance. I won't estimate it from transactions.";
+        }
+        if (transactionQuestion && transactions.isEmpty()) {
+            return "There are no transactions in the available period, so I can't verify a spending or income amount.";
+        }
+        return null;
     }
 
     /** Verify explicit currency amounts against evidence and deterministic sums. */
