@@ -56,7 +56,7 @@ public class ChatService {
 
     public String chat(String message) {
         long start = System.nanoTime();
-        String response = chatClient.prompt(message).call().content();
+        String response = chatClient.prompt(promptEngineeringService.buildPrompt(message)).call().content();
         log.info("LLM response time: {} ms", (System.nanoTime() - start) / 1_000_000);
         return response;
     }
@@ -79,8 +79,12 @@ public class ChatService {
 
         List<Message> history = messageRepository.findByConversationIdOrderByCreatedAt(conversationId);
         String financialContext = financialContextClient.getContext(bearerToken);
-        String deterministic = strictGroundingEnabled
-                ? FinancialQuestionAnswerService.answer(message, financialContext) : null;
+        // Merchant rankings are computed locally from authorized transaction data:
+        // AI-010 may remove merchant names from the LLM context, so do not
+        // depend on optional AI-007 response strictness for this operation.
+        String merchantRanking = MerchantSpendingAnswerService.answer(message, financialContext);
+        String deterministic = merchantRanking != null ? merchantRanking
+                : strictGroundingEnabled ? FinancialQuestionAnswerService.answer(message, financialContext) : null;
         String missingData = strictGroundingEnabled && deterministic == null
                 ? FinancialEvidenceService.missingDataAnswer(message, financialContext) : null;
         String aiResponse;
@@ -139,8 +143,12 @@ public class ChatService {
 
         List<Message> history = messageRepository.findByConversationIdOrderByCreatedAt(conversationId);
         String financialContext = financialContextClient.getContext(bearerToken);
-        String deterministic = strictGroundingEnabled
-                ? FinancialQuestionAnswerService.answer(message, financialContext) : null;
+        // Merchant rankings are computed locally from authorized transaction data:
+        // AI-010 may remove merchant names from the LLM context, so do not
+        // depend on optional AI-007 response strictness for this operation.
+        String merchantRanking = MerchantSpendingAnswerService.answer(message, financialContext);
+        String deterministic = merchantRanking != null ? merchantRanking
+                : strictGroundingEnabled ? FinancialQuestionAnswerService.answer(message, financialContext) : null;
         String missingData = strictGroundingEnabled && deterministic == null
                 ? FinancialEvidenceService.missingDataAnswer(message, financialContext) : null;
         String immediateAnswer = deterministic != null ? deterministic : missingData;

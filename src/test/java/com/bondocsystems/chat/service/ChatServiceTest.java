@@ -350,61 +350,36 @@ class ChatServiceTest {
     }
 
     @Test
-    void financialQuestionRejectsUnsupportedModelAmountsBeforeSaving() {
+    void strictModeDeclinesUnscopedSpendingWithoutCallingModel() {
         when(conversationRepository.findByIdAndCustomerId(conversationId, CUSTOMER_ID))
                 .thenReturn(Optional.of(conversation));
-        when(messageRepository.findByConversationIdOrderByCreatedAt(conversationId))
-                .thenReturn(List.of(createMessage(MessageRole.USER, "How much did I spend?")));
         when(financialContextClient.getContext("Bearer test-token"))
-                .thenReturn("""
-                        {"accounts":[{"currency":"PHP","balance":300.00}],
-                         "transactions":[{"currency":"PHP","amount":50.00,"status":"COMPLETED",
-                                          "direction":"DEBIT","category":"GROCERIES"}]}
-                        """);
-        when(promptEngineeringService.buildConversationPrompt(any(), any())).thenReturn(prompt);
-        when(messageRepository.save(any(Message.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        ChatClient.ChatClientRequestSpec request = org.mockito.Mockito.mock(ChatClient.ChatClientRequestSpec.class);
-        ChatClient.CallResponseSpec result = org.mockito.Mockito.mock(ChatClient.CallResponseSpec.class);
-        when(chatClient.prompt(prompt)).thenReturn(request);
-        when(request.call()).thenReturn(result);
-        when(result.content()).thenReturn("Your groceries cost PHP 999.00.");
+                .thenReturn("{\"accounts\":[],\"transactions\":[]}");
+        when(messageRepository.save(any(Message.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
-        Message saved = chatService.sendMessage(conversationId, "How much did I spend?",
+        Message reply = chatService.sendMessage(conversationId, "How much did I spend?",
                 CUSTOMER_ID, "Bearer test-token");
 
-        assertThat(saved.getContent()).contains("couldn't verify");
-        assertThat(saved.getContent()).doesNotContain("999.00");
+        assertThat(reply.getContent()).contains("can't verify a spending total");
+        verifyNoInteractions(chatClient, promptEngineeringService);
     }
 
     @Test
-    void financialStreamingDoesNotEmitUnsupportedAmounts() {
+    void strictModeStreamsAbstentionForUnscopedSpendingWithoutModel() {
         when(conversationRepository.findByIdAndCustomerId(conversationId, CUSTOMER_ID))
                 .thenReturn(Optional.of(conversation));
-        when(messageRepository.findByConversationIdOrderByCreatedAt(conversationId))
-                .thenReturn(List.of(createMessage(MessageRole.USER, "What was my spending?")));
         when(financialContextClient.getContext("Bearer test-token"))
-                .thenReturn("""
-                        {"accounts":[{"currency":"PHP","balance":500.00}],
-                         "transactions":[{"currency":"PHP","amount":25.00,"status":"COMPLETED",
-                                          "direction":"DEBIT","category":"GROCERIES"}]}
-                        """);
-        when(promptEngineeringService.buildConversationPrompt(any(), any())).thenReturn(prompt);
-        ChatClient.ChatClientRequestSpec request = org.mockito.Mockito.mock(ChatClient.ChatClientRequestSpec.class);
-        ChatClient.StreamResponseSpec response = org.mockito.Mockito.mock(ChatClient.StreamResponseSpec.class);
-        when(chatClient.prompt(prompt)).thenReturn(request);
-        when(request.stream()).thenReturn(response);
-        when(response.content()).thenReturn(Flux.just("You spent ", "PHP 9,999.00"));
-        when(messageRepository.save(any(Message.class))).thenAnswer(invocation -> invocation.getArgument(0));
+                .thenReturn("{\"accounts\":[],\"transactions\":[]}");
+        when(messageRepository.save(any(Message.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
-        StepVerifier.create(chatService.streamMessage(conversationId, "What was my spending?",
-                        CUSTOMER_ID, "Bearer test-token"))
-                .assertNext(text -> {
-                    assertThat(text).contains("couldn't verify");
-                    assertThat(text).doesNotContain("9,999.00");
-                })
+        StepVerifier.create(chatService.streamMessage(conversationId,
+                        "What was my spending?", CUSTOMER_ID, "Bearer test-token"))
+                .assertNext(answer -> assertThat(answer).contains("can't verify a spending total"))
                 .verifyComplete();
+        verifyNoInteractions(chatClient, promptEngineeringService);
     }
-
 
     @Test
     void groceryQuestionUsesVerifiedThirtyDaySumWithoutCallingOllama() {
@@ -467,7 +442,7 @@ class ChatServiceTest {
         when(conversationRepository.findByIdAndCustomerId(conversationId, CUSTOMER_ID))
                 .thenReturn(Optional.of(conversation));
         when(messageRepository.findByConversationIdOrderByCreatedAt(conversationId))
-                .thenReturn(List.of(createMessage(MessageRole.USER, "Which merchants did I spend the most at?")));
+                .thenReturn(List.of(createMessage(MessageRole.USER, "What was my total spending?")));
         when(financialContextClient.getContext("Bearer test-token"))
                 .thenReturn("{\"accounts\":[],\"transactions\":[]}");
         when(promptEngineeringService.buildConversationPrompt(any(), any())).thenReturn(prompt);
@@ -482,13 +457,95 @@ class ChatServiceTest {
         when(response.content()).thenReturn(Flux.just("Top merchant ", "PHP 999.00"));
 
         StepVerifier.create(chatService.streamMessage(conversationId,
-                        "Which merchants did I spend the most at?", CUSTOMER_ID, "Bearer test-token"))
+                        "What was my total spending?", CUSTOMER_ID, "Bearer test-token"))
                 .expectNext("Top merchant ")
                 .expectNext("PHP 999.00")
                 .verifyComplete();
 
         verify(financialContextClient).getContext("Bearer test-token");
         verify(promptEngineeringService).buildConversationPrompt(any(), any());
+    }
+
+
+    @Test
+    void merchantRankingInRelaxedModeUsesAuthorizedDataWithoutCallingModel() {
+        org.springframework.test.util.ReflectionTestUtils.setField(chatService, "strictGroundingEnabled", false);
+        String question = "Which merchants did I spend the most money at?";
+        when(conversationRepository.findByIdAndCustomerId(conversationId, CUSTOMER_ID))
+                .thenReturn(Optional.of(conversation));
+        when(financialContextClient.getContext("Bearer test-token")).thenReturn("""
+                {"periodDays":90,"truncated":false,"generatedAt":"2026-12-05T08:00:00Z",
+                 "accounts":[],"transactions":[
+                   {"merchant":"Supermarket One","amount":400,"currency":"PHP",
+                    "direction":"DEBIT","status":"COMPLETED","transactionDate":"2026-12-01T08:00:00Z"},
+                   {"merchant":"Cafe Two","amount":150,"currency":"PHP",
+                    "direction":"DEBIT","status":"COMPLETED","transactionDate":"2026-12-02T08:00:00Z"},
+                   {"merchant":"Supermarket One","amount":100,"currency":"PHP",
+                    "direction":"DEBIT","status":"COMPLETED","transactionDate":"2026-12-03T08:00:00Z"}]}
+                """);
+        when(messageRepository.save(any(Message.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        StepVerifier.create(chatService.streamMessage(conversationId, question,
+                CUSTOMER_ID, "Bearer test-token"))
+                .assertNext(reply -> {
+                    assertThat(reply).contains("Supermarket One", "PHP 500.00",
+                            "Cafe Two", "PHP 150.00", "Transaction Service");
+                    assertThat(reply.indexOf("Supermarket One")).isLessThan(reply.indexOf("Cafe Two"));
+                })
+                .verifyComplete();
+
+        verifyNoInteractions(chatClient, promptEngineeringService);
+    }
+
+    @Test
+    void merchantRankingSynchronousInRelaxedModeSkipsOllama() {
+        org.springframework.test.util.ReflectionTestUtils.setField(chatService, "strictGroundingEnabled", false);
+        String question = "Which merchants did I spend the most money at?";
+        when(conversationRepository.findByIdAndCustomerId(conversationId, CUSTOMER_ID))
+                .thenReturn(Optional.of(conversation));
+        when(financialContextClient.getContext("Bearer test-token")).thenReturn("""
+                {"periodDays":90,"truncated":false,"generatedAt":"2026-12-05T08:00:00Z",
+                 "accounts":[],"transactions":[
+                   {"merchant":"Market A","amount":250,"currency":"PHP",
+                    "direction":"DEBIT","status":"COMPLETED","transactionDate":"2026-12-01T08:00:00Z"}]}
+                """);
+        when(messageRepository.save(any(Message.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Message reply = chatService.sendMessage(conversationId, question, CUSTOMER_ID, "Bearer test-token");
+        assertThat(reply.getContent()).contains("Market A", "PHP 250.00");
+        verifyNoInteractions(chatClient, promptEngineeringService);
+    }
+
+
+    @Test
+    void strictModeFoodAndGroceriesThisMonthUsesCorrectScopeAndBypassesModel() {
+        String question = "How much did I spend on food and groceries this month?";
+        when(conversationRepository.findByIdAndCustomerId(conversationId, CUSTOMER_ID))
+                .thenReturn(Optional.of(conversation));
+        when(financialContextClient.getContext("Bearer test-token")).thenReturn("""
+                {"periodDays":90,"generatedAt":"2026-12-05T08:00:00Z","truncated":false,
+                 "transactions":[
+                   {"currency":"PHP","amount":12,"category":"DINING","direction":"DEBIT",
+                    "status":"COMPLETED","transactionDate":"2026-10-08T08:00:00Z"},
+                   {"currency":"PHP","amount":90,"category":"DINING","direction":"DEBIT",
+                    "status":"COMPLETED","transactionDate":"2026-12-02T08:00:00Z"},
+                   {"currency":"PHP","amount":110,"category":"GROCERIES","direction":"DEBIT",
+                    "status":"COMPLETED","transactionDate":"2026-12-03T08:00:00Z"}]}
+                """);
+        when(messageRepository.save(any(Message.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        StepVerifier.create(chatService.streamMessage(conversationId, question,
+                        CUSTOMER_ID, "Bearer test-token"))
+                .assertNext(answer -> {
+                    assertThat(answer).contains("PHP 200.00", "DINING + GROCERIES",
+                            "2026-12-01", "2 transaction(s)");
+                    assertThat(answer).doesNotContain("PHP 212.00", "2026-10-08");
+                }).verifyComplete();
+
+        verifyNoInteractions(chatClient, promptEngineeringService);
     }
 
     private Message createMessage(

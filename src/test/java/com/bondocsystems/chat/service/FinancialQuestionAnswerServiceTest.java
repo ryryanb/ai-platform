@@ -31,7 +31,7 @@ class FinancialQuestionAnswerServiceTest {
     void calculatesGrocerySpendingOnlyWithinRequestedThirtyDays() {
         String response = FinancialQuestionAnswerService.answer(
                 "How much did I spend on groceries in the last 30 days?", CONTEXT);
-        assertThat(response).contains("PHP 150.00", "2 transaction(s)", "Transaction Service", "30 days");
+        assertThat(response).contains("PHP 150.00", "2 transaction(s)", "Transaction Service", "last 30 days");
         assertThat(response).doesNotContain("PHP 850.00");
     }
 
@@ -69,6 +69,6 @@ class FinancialQuestionAnswerServiceTest {
     void returnsNoCompletedGroceryTransactionsWhenNoneMatch() {
         String result = FinancialQuestionAnswerService.answer(
                 "How much did I spend on groceries in the last 1 day?", CONTEXT);
-        assertThat(result).contains("No completed grocery debit transactions");
+        assertThat(result).contains("No completed debit transactions", "GROCERIES");
     }
 }
