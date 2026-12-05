@@ -52,9 +52,9 @@ final class FinancialEvidenceService {
         if (!accounts.isArray() || !transactions.isArray()) return NO_DATA;
         if (accounts.isEmpty() && transactions.isEmpty()) return NO_DATA;
         String request = question.toLowerCase(Locale.ROOT);
-        boolean balanceQuestion = request.matches(".*\\\\b(balance|balances|available funds)\\\\b.*");
+        boolean balanceQuestion = request.matches(".*\\b(balance|balances|available funds)\\b.*");
         boolean transactionQuestion = request.matches(
-                ".*\\\\b(spend|spent|spending|expense|expenses|transaction|transactions|merchant|groceries|income|salary|deposit|purchase)\\\\b.*");
+                ".*\\b(spend|spent|spending|expense|expenses|transaction|transactions|merchant|groceries|income|salary|deposit|purchase)\\b.*");
         if (balanceQuestion && accounts.isEmpty()) {
             return "I don't have account records to verify your balance. I won't estimate it from transactions.";
         }
