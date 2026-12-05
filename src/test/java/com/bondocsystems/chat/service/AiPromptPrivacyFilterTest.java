@@ -76,4 +76,14 @@ class AiPromptPrivacyFilterTest {
                 "I can invest PHP 200, but my email is someone@example.com");
         assertThat(filtered).contains("PHP 200").doesNotContain("someone@example.com");
     }
+
+    @Test
+    void customCategoriesAreNotSentToTheModelVerbatim() {
+        String minimized = AiPromptPrivacyFilter.minimizeFinancialContext("""
+                {"transactions":[{"category":"Medical bills for Jane Smith",
+                                   "currency":"PHP","amount":50.00}]}
+                """);
+        assertThat(minimized).contains("\"category\":\"OTHER\"")
+                .doesNotContain("Jane Smith", "Medical bills");
+    }
 }
