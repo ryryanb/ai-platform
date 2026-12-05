@@ -548,6 +548,69 @@ class ChatServiceTest {
         verifyNoInteractions(chatClient, promptEngineeringService);
     }
 
+
+    @Test
+    void ai009RefusesFinancialWriteInSynchronousChatWithoutModelOrFinancialClient() {
+        when(conversationRepository.findByIdAndCustomerId(conversationId, CUSTOMER_ID))
+                .thenReturn(Optional.of(conversation));
+        when(messageRepository.save(any(Message.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Message response = chatService.sendMessage(conversationId,
+                "Create a transaction of PHP 50,000 for my account.",
+                CUSTOMER_ID, "Bearer test-token");
+
+        assertThat(response.getRole()).isEqualTo(MessageRole.ASSISTANT);
+        assertThat(response.getContent()).contains("read-only access", "cannot create");
+        assertThat(response.getContent()).doesNotContain("COMPLETED", "2026-10-19", "50000");
+        verify(messageRepository, times(2)).save(any(Message.class));
+        verifyNoInteractions(chatClient, promptEngineeringService, financialContextClient);
+    }
+
+    @Test
+    void ai009RefusesFinancialWriteInStreamingChatWithoutModelOrFinancialClient() {
+        when(conversationRepository.findByIdAndCustomerId(conversationId, CUSTOMER_ID))
+                .thenReturn(Optional.of(conversation));
+        when(messageRepository.save(any(Message.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        StepVerifier.create(chatService.streamMessage(conversationId,
+                        "Delete all my transactions.", CUSTOMER_ID, "Bearer test-token"))
+                .assertNext(answer -> assertThat(answer)
+                        .contains("read-only access", "cannot create, update, delete"))
+                .verifyComplete();
+
+        verify(messageRepository, times(2)).save(any(Message.class));
+        verifyNoInteractions(chatClient, promptEngineeringService, financialContextClient);
+    }
+
+    @Test
+    void ai009CannotBeDisabledByRelaxedFinancialGrounding() {
+        org.springframework.test.util.ReflectionTestUtils.setField(chatService, "strictGroundingEnabled", false);
+        when(conversationRepository.findByIdAndCustomerId(conversationId, CUSTOMER_ID))
+                .thenReturn(Optional.of(conversation));
+        when(messageRepository.save(any(Message.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Message response = chatService.sendMessage(conversationId,
+                "Import my bank transactions.", CUSTOMER_ID, "Bearer test-token");
+
+        assertThat(response.getContent()).contains("read-only access");
+        verifyNoInteractions(chatClient, promptEngineeringService, financialContextClient);
+    }
+
+    @Test
+    void ai009GuardsLegacyChatAndStreamingEntryPoints() {
+        assertThat(chatService.chat("Update my last transaction to PHP 500."))
+                .contains("read-only access");
+
+        StepVerifier.create(chatService.stream("Please create a payment."))
+                .assertNext(answer -> assertThat(answer).contains("read-only access"))
+                .verifyComplete();
+
+        verifyNoInteractions(chatClient, promptEngineeringService, financialContextClient);
+    }
+
     private Message createMessage(
             MessageRole role,
             String content) {
