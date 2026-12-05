@@ -103,7 +103,7 @@ final class FinancialEvidenceService {
             String curr = currency(token);
             try {
                 BigDecimal value = new BigDecimal(number.replace(",", ""));
-                if (!figures.getOrDefault(curr, Set.of()).contains(value)) {
+                if (figures.getOrDefault(curr, Set.of()).stream().noneMatch(verified -> verified.compareTo(value) == 0)) {
                     return UNSUPPORTED;
                 }
             } catch (NumberFormatException ex) {
