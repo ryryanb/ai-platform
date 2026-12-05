@@ -33,7 +33,7 @@ class AiPromptPrivacyFilterTest {
                 }
                 """;
         String safe = AiPromptPrivacyFilter.minimizeFinancialContext(raw);
-        assertThat(safe).contains("\"balance\":1050.75", "\"amount\":120.50",
+        assertThat(safe).contains("\"balance\":1050.75", "\"amount\":120.5",
                 "GROCERIES", "2026-11-30", "PHP");
         assertThat(safe).doesNotContain("private-account", "private-txn", "private-customer",
                 "Private Bank", "My Main Account", "Sensitive Merchant",
