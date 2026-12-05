@@ -23,7 +23,10 @@ final class ScopedSpendingAnswerService {
     private static final Pattern SPENDING_INTENT = Pattern.compile(
             "(?i)\\b(spend|spent|spending|expenses?|purchases?|cost|costs|paid|outgoings?)\\b");
     private static final Pattern AMOUNT_INTENT = Pattern.compile(
-            "(?i)\\b(how much|what|total|sum|amount|overall|biggest|highest|most|breakdown|average)\\b");
+            "(?i)\\b(how much|total|sum|amount|overall|biggest|highest|most|breakdown|average)\\b");
+    private static final Pattern WHAT_SPENDING = Pattern.compile(
+            "(?i)\\bwhat\\s+(?:was|were|is|are)\\s+(?:my|our|the)\\s+"
+            + "(?:total\\s+)?(?:spending|expenses?|costs?)\\b");
     private static final Pattern LAST_DAYS = Pattern.compile(
             "(?i)\\blast\\s+(\\d{1,3})\\s+days?\\b");
     private static final Pattern EXPLICIT_RANGE = Pattern.compile(
@@ -51,7 +54,8 @@ final class ScopedSpendingAnswerService {
     /** null means this is not a quantitative spending-total request. */
     static String answer(String question, String context) {
         if (question == null || !SPENDING_INTENT.matcher(question).find()
-                || !AMOUNT_INTENT.matcher(question).find()) return null;
+                || !(AMOUNT_INTENT.matcher(question).find()
+                        || WHAT_SPENDING.matcher(question).find())) return null;
         // Merchant questions use their own authenticated ranking handler.
         if (question.toLowerCase(Locale.ROOT).matches(
                 ".*\\b(merchant|merchants|store|stores|retailer|retailers)\\b.*")) return null;
