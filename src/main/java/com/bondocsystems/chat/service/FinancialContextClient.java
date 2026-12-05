@@ -4,6 +4,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import java.net.URI;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -18,7 +20,21 @@ public class FinancialContextClient {
 
     public FinancialContextClient(RestClient.Builder builder,
             @Value("${fintech.transaction.base-url:http://localhost:8087}") String baseUrl) {
-        this.restClient = builder.baseUrl(baseUrl).build();
+        this.restClient = builder.baseUrl(baseUrl)
+                // AI-009: enforce least privilege at the only financial-data HTTP client.
+                // Prompt text and model output never select methods, URLs or endpoints.
+                .requestInterceptor((request, body, execution) -> {
+                    requireReadOnlyFinancialContext(request.getMethod(), request.getURI());
+                    return execution.execute(request, body);
+                }).build();
+    }
+
+    static void requireReadOnlyFinancialContext(HttpMethod method, URI uri) {
+        if (method != HttpMethod.GET || uri == null
+                || !"/transactions/ai-context".equals(uri.getPath())
+                || uri.getUserInfo() != null) {
+            throw new SecurityException("AI Platform is restricted to read-only financial context access");
+        }
     }
 
     public String getContext(String bearerToken) {
