@@ -432,6 +432,65 @@ class ChatServiceTest {
         verifyNoInteractions(chatClient, promptEngineeringService);
     }
 
+
+    @Test
+    void relaxedModeReturnsModelAnswerWithoutStrictMonetaryVerification() {
+        org.springframework.test.util.ReflectionTestUtils.setField(chatService, "strictGroundingEnabled", false);
+        when(conversationRepository.findByIdAndCustomerId(conversationId, CUSTOMER_ID))
+                .thenReturn(Optional.of(conversation));
+        when(messageRepository.findByConversationIdOrderByCreatedAt(conversationId))
+                .thenReturn(List.of(createMessage(MessageRole.USER, "How much did I spend?")));
+        when(financialContextClient.getContext("Bearer test-token"))
+                .thenReturn("{\"accounts\":[],\"transactions\":[]}");
+        when(promptEngineeringService.buildConversationPrompt(any(), any())).thenReturn(prompt);
+        when(messageRepository.save(any(Message.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        ChatClient.ChatClientRequestSpec request =
+                org.mockito.Mockito.mock(ChatClient.ChatClientRequestSpec.class);
+        ChatClient.CallResponseSpec response =
+                org.mockito.Mockito.mock(ChatClient.CallResponseSpec.class);
+        when(chatClient.prompt(prompt)).thenReturn(request);
+        when(request.call()).thenReturn(response);
+        when(response.content()).thenReturn("Estimated expense: PHP 999.00.");
+
+        Message result = chatService.sendMessage(conversationId, "How much did I spend?",
+                CUSTOMER_ID, "Bearer test-token");
+
+        assertThat(result.getContent()).isEqualTo("Estimated expense: PHP 999.00.");
+        verify(financialContextClient).getContext("Bearer test-token");
+        verify(promptEngineeringService).buildConversationPrompt(any(), any());
+    }
+
+    @Test
+    void relaxedModeStreamsFinancialResponseWithoutBufferingOrNumericGuard() {
+        org.springframework.test.util.ReflectionTestUtils.setField(chatService, "strictGroundingEnabled", false);
+        when(conversationRepository.findByIdAndCustomerId(conversationId, CUSTOMER_ID))
+                .thenReturn(Optional.of(conversation));
+        when(messageRepository.findByConversationIdOrderByCreatedAt(conversationId))
+                .thenReturn(List.of(createMessage(MessageRole.USER, "Which merchants did I spend the most at?")));
+        when(financialContextClient.getContext("Bearer test-token"))
+                .thenReturn("{\"accounts\":[],\"transactions\":[]}");
+        when(promptEngineeringService.buildConversationPrompt(any(), any())).thenReturn(prompt);
+        when(messageRepository.save(any(Message.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        ChatClient.ChatClientRequestSpec request =
+                org.mockito.Mockito.mock(ChatClient.ChatClientRequestSpec.class);
+        ChatClient.StreamResponseSpec response =
+                org.mockito.Mockito.mock(ChatClient.StreamResponseSpec.class);
+        when(chatClient.prompt(prompt)).thenReturn(request);
+        when(request.stream()).thenReturn(response);
+        when(response.content()).thenReturn(Flux.just("Top merchant ", "PHP 999.00"));
+
+        StepVerifier.create(chatService.streamMessage(conversationId,
+                        "Which merchants did I spend the most at?", CUSTOMER_ID, "Bearer test-token"))
+                .expectNext("Top merchant ")
+                .expectNext("PHP 999.00")
+                .verifyComplete();
+
+        verify(financialContextClient).getContext("Bearer test-token");
+        verify(promptEngineeringService).buildConversationPrompt(any(), any());
+    }
+
     private Message createMessage(
             MessageRole role,
             String content) {
