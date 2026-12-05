@@ -107,19 +107,19 @@ final class MerchantSpendingAnswerService {
         StringBuilder answer = new StringBuilder("**Top merchants by completed debit spending**")
                 .append(" (last ").append(requestedDays).append(" days; as of ").append(asOf).append("):");
         for (var currency : byCurrency.entrySet()) {
-            answer.append("\\n\\n**").append(currency.getKey()).append("**");
+            answer.append("\n\n**").append(currency.getKey()).append("**");
             List<MerchantTotal> rankings = new ArrayList<>(currency.getValue().values());
             rankings.sort(Comparator.comparing((MerchantTotal item) -> item.amount).reversed()
                     .thenComparing(item -> item.displayName.toLowerCase(Locale.ROOT)));
             for (int index = 0; index < Math.min(5, rankings.size()); index++) {
                 MerchantTotal item = rankings.get(index);
-                answer.append("\\n").append(index + 1).append(". ")
+                answer.append("\n").append(index + 1).append(". ")
                         .append(item.displayName).append(" — ").append(currency.getKey()).append(" ")
                         .append(item.amount.setScale(2, RoundingMode.HALF_UP).toPlainString())
                         .append(" (").append(item.transactions).append(" transaction(s))");
             }
         }
-        answer.append("\\n\\nSource: Transaction Service. Pending transactions and credits excluded; currencies ranked separately.");
+        answer.append("\n\nSource: Transaction Service. Pending transactions and credits excluded; currencies ranked separately.");
         if (missingMerchantCount > 0) {
             answer.append(" ").append(missingMerchantCount)
                     .append(" completed debit transaction(s) with missing merchant names were excluded.");
