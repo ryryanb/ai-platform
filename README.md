@@ -2,7 +2,7 @@
 
 The FinTech Services frontend stays the active interface. AI Platform fetches the authenticated customer's financial data internally, but applies a **mandatory outbound privacy boundary** before building a Spring AI model prompt.
 
-**What reaches Ollama:** supported financial fields needed for analysis, such as currency, amounts, categories, transaction direction/status, day-level transaction dates, aggregate coverage metadata and available account balances.
+**What reaches Ollama:** supported financial fields needed for analysis, such as currency, amounts, **built-in categories** (custom categories are generalized to `OTHER`), transaction direction/status, day-level transaction dates, aggregate coverage metadata and available account balances.
 
 **What does not reach Ollama from the financial context:** customer/account/transaction identifiers, account or institution names, merchant names, free-text transaction descriptions, provider IDs, and unknown fields introduced later. Chat history and direct chat prompts are also sanitized to remove common credentials, bearer tokens/JWTs, emails, UUIDs, phone numbers and long digit sequences before submission to the model. The filter limits individual conversation messages sent to the model to 4,000 characters. The original transaction data remains available inside authorized backend services for the deterministic calculations and AI-007 evidence checks; **AI-010 does not change the Transaction Service source-of-truth APIs or conversation storage**.
 
