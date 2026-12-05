@@ -956,6 +956,29 @@ The Flyway migration adds nullable `customer_id` to preserve legacy conversation
 
 Send the FinTech-issued token on API requests using `Authorization: Bearer <fintech-access-token>`. Do not disable JWT validation or use a development fallback key outside isolated tests.
 
+### Configurable strict response grounding
+
+The AI-007 response checks can be controlled using the Spring property `fintech.ai.strict-grounding-enabled` or its environment variable `AI_STRICT_GROUNDING_ENABLED` (default: `true`).
+
+| Value | Financial response behavior |
+| --- | --- |
+| `true` (default) | Use deterministic supported calculations, refuse missing evidence, validate explicit monetary figures, and buffer other financial answers until verification completes |
+| `false` | Skip deterministic-answer routing, missing-data abstentions and numeric response validation; send financial questions through the usual LLM flow and stream responses progressively |
+
+Example for local development:
+
+```dotenv
+AI_STRICT_GROUNDING_ENABLED=false
+```
+
+When running through FinTech Services Docker Compose, place that value in the **untracked FinTech Services root `.env` file** and recreate the AI Platform container:
+
+```bash
+docker compose up -d --force-recreate --no-deps ai-platform
+```
+
+This flag does **not** disable JWT verification, per-customer conversation ownership checks, the forwarding of the authenticated token, transaction/account ownership checks or the requirement to retrieve financial context from the authoritative service. A financial-context service outage still fails the request. Prompts continue to instruct the model not to invent financial records, but **relaxed mode can produce incorrect or unsupported financial statements**; use it for development and exploratory evaluation, not trusted financial decisions. Restart or recreate the backend after changing the property.
+
 ## AI-007 — Financial answer grounding (FinTech integration)
 
 The **FinTech Services** application at [ryryanb/fintech-services](https://github.com/ryryanb/fintech-services) provides the active customer-facing financial assistant. This repository supplies its authenticated AI backend; the standalone React UI in this repository is only a reference frontend for that integrated use case.
