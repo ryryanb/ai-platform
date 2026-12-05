@@ -518,6 +518,36 @@ class ChatServiceTest {
         verifyNoInteractions(chatClient, promptEngineeringService);
     }
 
+
+    @Test
+    void strictModeFoodAndGroceriesThisMonthUsesCorrectScopeAndBypassesModel() {
+        String question = "How much did I spend on food and groceries this month?";
+        when(conversationRepository.findByIdAndCustomerId(conversationId, CUSTOMER_ID))
+                .thenReturn(Optional.of(conversation));
+        when(financialContextClient.getContext("Bearer test-token")).thenReturn("""
+                {"periodDays":90,"generatedAt":"2026-12-05T08:00:00Z","truncated":false,
+                 "transactions":[
+                   {"currency":"PHP","amount":12,"category":"DINING","direction":"DEBIT",
+                    "status":"COMPLETED","transactionDate":"2026-10-08T08:00:00Z"},
+                   {"currency":"PHP","amount":90,"category":"DINING","direction":"DEBIT",
+                    "status":"COMPLETED","transactionDate":"2026-12-02T08:00:00Z"},
+                   {"currency":"PHP","amount":110,"category":"GROCERIES","direction":"DEBIT",
+                    "status":"COMPLETED","transactionDate":"2026-12-03T08:00:00Z"}]}
+                """);
+        when(messageRepository.save(any(Message.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        StepVerifier.create(chatService.streamMessage(conversationId, question,
+                        CUSTOMER_ID, "Bearer test-token"))
+                .assertNext(answer -> {
+                    assertThat(answer).contains("PHP 200.00", "DINING + GROCERIES",
+                            "2026-12-01", "2 transaction(s)");
+                    assertThat(answer).doesNotContain("PHP 212.00", "2026-10-08");
+                }).verifyComplete();
+
+        verifyNoInteractions(chatClient, promptEngineeringService);
+    }
+
     private Message createMessage(
             MessageRole role,
             String content) {
