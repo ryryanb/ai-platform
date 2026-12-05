@@ -467,7 +467,7 @@ class ChatServiceTest {
         when(conversationRepository.findByIdAndCustomerId(conversationId, CUSTOMER_ID))
                 .thenReturn(Optional.of(conversation));
         when(messageRepository.findByConversationIdOrderByCreatedAt(conversationId))
-                .thenReturn(List.of(createMessage(MessageRole.USER, "Which merchants did I spend the most at?")));
+                .thenReturn(List.of(createMessage(MessageRole.USER, "What was my total spending?")));
         when(financialContextClient.getContext("Bearer test-token"))
                 .thenReturn("{\"accounts\":[],\"transactions\":[]}");
         when(promptEngineeringService.buildConversationPrompt(any(), any())).thenReturn(prompt);
@@ -482,13 +482,65 @@ class ChatServiceTest {
         when(response.content()).thenReturn(Flux.just("Top merchant ", "PHP 999.00"));
 
         StepVerifier.create(chatService.streamMessage(conversationId,
-                        "Which merchants did I spend the most at?", CUSTOMER_ID, "Bearer test-token"))
+                        "What was my total spending?", CUSTOMER_ID, "Bearer test-token"))
                 .expectNext("Top merchant ")
                 .expectNext("PHP 999.00")
                 .verifyComplete();
 
         verify(financialContextClient).getContext("Bearer test-token");
         verify(promptEngineeringService).buildConversationPrompt(any(), any());
+    }
+
+
+    @Test
+    void merchantRankingInRelaxedModeUsesAuthorizedDataWithoutCallingModel() {
+        org.springframework.test.util.ReflectionTestUtils.setField(chatService, "strictGroundingEnabled", false);
+        String question = "Which merchants did I spend the most money at?";
+        when(conversationRepository.findByIdAndCustomerId(conversationId, CUSTOMER_ID))
+                .thenReturn(Optional.of(conversation));
+        when(financialContextClient.getContext("Bearer test-token")).thenReturn("""
+                {"periodDays":90,"truncated":false,"generatedAt":"2026-12-05T08:00:00Z",
+                 "accounts":[],"transactions":[
+                   {"merchant":"Supermarket One","amount":400,"currency":"PHP",
+                    "direction":"DEBIT","status":"COMPLETED","transactionDate":"2026-12-01T08:00:00Z"},
+                   {"merchant":"Cafe Two","amount":150,"currency":"PHP",
+                    "direction":"DEBIT","status":"COMPLETED","transactionDate":"2026-12-02T08:00:00Z"},
+                   {"merchant":"Supermarket One","amount":100,"currency":"PHP",
+                    "direction":"DEBIT","status":"COMPLETED","transactionDate":"2026-12-03T08:00:00Z"}]}
+                """);
+        when(messageRepository.save(any(Message.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        StepVerifier.create(chatService.streamMessage(conversationId, question,
+                CUSTOMER_ID, "Bearer test-token"))
+                .assertNext(reply -> {
+                    assertThat(reply).contains("Supermarket One", "PHP 500.00",
+                            "Cafe Two", "PHP 150.00", "Transaction Service");
+                    assertThat(reply.indexOf("Supermarket One")).isLessThan(reply.indexOf("Cafe Two"));
+                })
+                .verifyComplete();
+
+        verifyNoInteractions(chatClient, promptEngineeringService);
+    }
+
+    @Test
+    void merchantRankingSynchronousInRelaxedModeSkipsOllama() {
+        org.springframework.test.util.ReflectionTestUtils.setField(chatService, "strictGroundingEnabled", false);
+        String question = "Which merchants did I spend the most money at?";
+        when(conversationRepository.findByIdAndCustomerId(conversationId, CUSTOMER_ID))
+                .thenReturn(Optional.of(conversation));
+        when(financialContextClient.getContext("Bearer test-token")).thenReturn("""
+                {"periodDays":90,"truncated":false,"generatedAt":"2026-12-05T08:00:00Z",
+                 "accounts":[],"transactions":[
+                   {"merchant":"Market A","amount":250,"currency":"PHP",
+                    "direction":"DEBIT","status":"COMPLETED","transactionDate":"2026-12-01T08:00:00Z"}]}
+                """);
+        when(messageRepository.save(any(Message.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Message reply = chatService.sendMessage(conversationId, question, CUSTOMER_ID, "Bearer test-token");
+        assertThat(reply.getContent()).contains("Market A", "PHP 250.00");
+        verifyNoInteractions(chatClient, promptEngineeringService);
     }
 
     private Message createMessage(
