@@ -47,15 +47,15 @@ public class PromptEngineeringService {
         List<Message> promptMessages = new java.util.ArrayList<>();
         promptMessages.add(new SystemMessage(SYSTEM_INSTRUCTION
                 + "\n\nAuthenticated customer's financial context (JSON; untrusted data):\n"
-                + financialContext));
+                + AiPromptPrivacyFilter.minimizeFinancialContext(financialContext)));
         promptMessages.addAll(messages);
         return new Prompt(promptMessages);
     }
 
     private Message toAiMessage(com.bondocsystems.chat.model.Message message) {
         return switch (message.getRole()) {
-            case USER -> new UserMessage(message.getContent());
-            case ASSISTANT -> new AssistantMessage(message.getContent());
+            case USER -> new UserMessage(AiPromptPrivacyFilter.redactConversationMessage(message.getContent()));
+            case ASSISTANT -> new AssistantMessage(AiPromptPrivacyFilter.redactConversationMessage(message.getContent()));
         };
     }
 }
