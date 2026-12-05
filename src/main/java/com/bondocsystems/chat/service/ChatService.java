@@ -56,7 +56,7 @@ public class ChatService {
 
     public String chat(String message) {
         long start = System.nanoTime();
-        String response = chatClient.prompt(message).call().content();
+        String response = chatClient.prompt(promptEngineeringService.buildPrompt(message)).call().content();
         log.info("LLM response time: {} ms", (System.nanoTime() - start) / 1_000_000);
         return response;
     }
