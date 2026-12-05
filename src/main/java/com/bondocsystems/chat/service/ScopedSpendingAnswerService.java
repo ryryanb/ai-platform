@@ -23,7 +23,7 @@ final class ScopedSpendingAnswerService {
     private static final Pattern SPENDING_INTENT = Pattern.compile(
             "(?i)\\b(spend|spent|spending|expenses?|purchases?|cost|costs|paid|outgoings?)\\b");
     private static final Pattern AMOUNT_INTENT = Pattern.compile(
-            "(?i)\\b(how much|total|sum|amount|overall|biggest|highest|most|breakdown|average)\\b");
+            "(?i)\\b(how much|what|total|sum|amount|overall|biggest|highest|most|breakdown|average)\\b");
     private static final Pattern LAST_DAYS = Pattern.compile(
             "(?i)\\blast\\s+(\\d{1,3})\\s+days?\\b");
     private static final Pattern EXPLICIT_RANGE = Pattern.compile(
