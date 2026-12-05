@@ -31,7 +31,7 @@ public class PromptEngineeringService {
             """;
 
     public Prompt buildPrompt(String userMessage) {
-        return buildPrompt(List.of(new UserMessage(userMessage)), "{}");
+        return buildPrompt(List.of(new UserMessage(AiPromptPrivacyFilter.redactConversationMessage(userMessage))), "{}");
     }
 
     public Prompt buildConversationPrompt(List<com.bondocsystems.chat.model.Message> history) {
