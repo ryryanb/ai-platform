@@ -405,6 +405,33 @@ class ChatServiceTest {
                 .verifyComplete();
     }
 
+
+    @Test
+    void groceryQuestionUsesVerifiedThirtyDaySumWithoutCallingOllama() {
+        when(conversationRepository.findByIdAndCustomerId(conversationId, CUSTOMER_ID))
+                .thenReturn(Optional.of(conversation));
+        when(messageRepository.findByConversationIdOrderByCreatedAt(conversationId))
+                .thenReturn(List.of(createMessage(MessageRole.USER,
+                        "How much did I spend on groceries in the last 30 days?")));
+        when(financialContextClient.getContext("Bearer test-token")).thenReturn("""
+                {"periodDays":90,"generatedAt":"2026-12-05T07:00:00Z","truncated":false,
+                 "accounts":[{"currency":"PHP","balance":1000}],
+                 "transactions":[{"currency":"PHP","amount":125.00,
+                   "direction":"DEBIT","status":"COMPLETED","category":"GROCERIES",
+                   "transactionDate":"2026-11-30T07:00:00Z"}]}
+                """);
+        when(messageRepository.save(any(Message.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        StepVerifier.create(chatService.streamMessage(conversationId,
+                        "How much did I spend on groceries in the last 30 days?",
+                        CUSTOMER_ID, "Bearer test-token"))
+                .assertNext(text -> assertThat(text).contains("PHP 125.00", "1 transaction(s)"))
+                .verifyComplete();
+
+        verifyNoInteractions(chatClient, promptEngineeringService);
+    }
+
     private Message createMessage(
             MessageRole role,
             String content) {
