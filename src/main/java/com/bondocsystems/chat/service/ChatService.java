@@ -55,6 +55,8 @@ public class ChatService {
     }
 
     public String chat(String message) {
+        String refusal = FinancialWriteIntentGuard.refusalIfWriteRequest(message);
+        if (refusal != null) return refusal;
         long start = System.nanoTime();
         String response = chatClient.prompt(promptEngineeringService.buildPrompt(message)).call().content();
         log.info("LLM response time: {} ms", (System.nanoTime() - start) / 1_000_000);
@@ -62,6 +64,8 @@ public class ChatService {
     }
 
     public Flux<String> stream(String prompt) {
+        String refusal = FinancialWriteIntentGuard.refusalIfWriteRequest(prompt);
+        if (refusal != null) return Flux.just(refusal);
         return chatClient.prompt(promptEngineeringService.buildPrompt(prompt)).stream().content();
     }
 
@@ -77,6 +81,12 @@ public class ChatService {
             conversationRepository.save(conversation);
         }
 
+        // AI-009: refuse financial mutation instructions before context retrieval or
+        // inference, regardless of AI-007 strictness or the AI-010 privacy switch.
+        String financialWriteRefusal = FinancialWriteIntentGuard.refusalIfWriteRequest(message);
+        if (financialWriteRefusal != null) {
+            return messageRepository.save(createMessage(conversation, MessageRole.ASSISTANT, financialWriteRefusal));
+        }
         List<Message> history = messageRepository.findByConversationIdOrderByCreatedAt(conversationId);
         String financialContext = financialContextClient.getContext(bearerToken);
         // Merchant rankings are computed locally from authorized transaction data:
@@ -141,6 +151,13 @@ public class ChatService {
             conversationRepository.save(conversation);
         }
 
+        String financialWriteRefusal = FinancialWriteIntentGuard.refusalIfWriteRequest(message);
+        if (financialWriteRefusal != null) {
+            return Flux.defer(() -> {
+                saveAssistantMessage(conversation, financialWriteRefusal);
+                return Flux.just(financialWriteRefusal);
+            });
+        }
         List<Message> history = messageRepository.findByConversationIdOrderByCreatedAt(conversationId);
         String financialContext = financialContextClient.getContext(bearerToken);
         // Merchant rankings are computed locally from authorized transaction data:
