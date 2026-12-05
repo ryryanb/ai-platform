@@ -1,3 +1,16 @@
+### Strict-mode spending scope calculations (AI-007)
+
+When `AI_STRICT_GROUNDING_ENABLED=true`, quantitative spending-total requests are answered **within AI Platform using the original authenticated Transaction Service records**, without asking the model to calculate totals. Supported scopes include:
+
+- **Categories:** all categories; `GROCERIES`; `DINING`; `food` (both `DINING` and `GROCERIES`); and combinations of the supported standard categories `TRANSPORTATION`, `SHOPPING`, `UTILITIES`, `ENTERTAINMENT`, `HEALTHCARE`, `TRAVEL`, `HOUSING`, `FEES`.
+- **Dates:** `this month` (calendar month to the snapshot timestamp), `last month` (previous whole calendar month), and `last N days` (rolling window). Period boundaries use the timezone offset in the authenticated snapshot's `generatedAt`, not an unverified timezone inferred by the LLM.
+- **Evidence:** only completed debit transactions count; pending and credits are excluded. Different currencies are totaled separately, snapshot truncation or insufficient date coverage causes an abstention, and malformed eligible records are rejected.
+- **Unsupported scopes:** qualitative rankings, unknown categories, unrecognized date ranges and spending questions without a supported period **fail closed in strict mode** instead of accepting a model-proposed total (even one without a currency symbol). This is intentional; later stories can add independently tested handlers for additional intents.
+
+Example: `How much did I spend on food and groceries this month?` combines DINING + GROCERIES for the current calendar month, excluding older transactions even if they happen to be present in the 90-day snapshot.
+
+The `AI_STRICT_GROUNDING_ENABLED=false` development switch still bypasses these optional spending checks. **Merchant rankings remain a separate trusted deterministic operation** regardless of the strictness switch. The AI-010 prompt privacy filter is independent and still applies whenever enabled.
+
 ## AI-010 — Privacy of data sent to AI inference
 
 The FinTech Services frontend stays the active interface. AI Platform fetches the authenticated customer's financial data internally, and, by default, **filters sensitive fields before constructing the Spring AI model prompt**. The filter is configurable for trusted local or explicitly approved models.
