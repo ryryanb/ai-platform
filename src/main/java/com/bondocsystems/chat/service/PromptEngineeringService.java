@@ -26,7 +26,7 @@ public class PromptEngineeringService {
 
     private String outboundContext(String financialContext) {
         return privacyFilterEnabled
-                ? outboundContext(financialContext)
+                ? AiPromptPrivacyFilter.minimizeFinancialContext(financialContext)
                 : financialContext;
     }
     private static final String SYSTEM_INSTRUCTION = """
