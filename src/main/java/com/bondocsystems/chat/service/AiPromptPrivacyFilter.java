@@ -31,7 +31,7 @@ final class AiPromptPrivacyFilter {
     private static final Pattern LONG_NUMBER = Pattern.compile(
             "(?<![A-Za-z0-9])(?:\\d[ -]?){11,18}\\d(?![A-Za-z0-9])");
     private static final Pattern PHONE = Pattern.compile(
-            "(?<![A-Za-z0-9])(?:\+?63|0)9\\d{9}(?!\\d)");
+            "(?<![A-Za-z0-9])(?:\\+?63|0)9\\d{9}(?!\\d)");
     private static final Pattern JSON_SECRET = Pattern.compile(
             "(?i)(\"(?:password|passcode|pin|apiKey|accessToken|accountNumber|cardNumber|cvv|cvc|secret)\"\\s*:\\s*\")[^\"]*\"");
     private static final int MAX_HISTORY_MESSAGE = 4000;
