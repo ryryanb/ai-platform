@@ -32,3 +32,7 @@ management:
 fintech:
   ai:
     strict-grounding-enabled: ${AI_STRICT_GROUNDING_ENABLED:true}
+    privacy:
+      # Privacy controls are mandatory and independent of AI-007 strict grounding.
+      # Remote inference is opt-in and requires HTTPS.
+      allow-remote-provider: ${AI_ALLOW_REMOTE_PROVIDER:false}
